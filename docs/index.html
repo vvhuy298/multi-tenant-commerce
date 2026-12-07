@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multi-Tenant Commerce</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+:root {
+  --paper: #f5f5f5; --paper-2: #ececec; --card: #ffffff;
+  --ink: #2d3142; --muted: #4f5d75; --soft: #7a8399;
+  --rule: rgba(45,49,66,0.12); --rule-solid: #bfc0c0;
+  --accent: #eb6c36; --accent-tint: rgba(235,108,54,0.08); --link: #2e5aa8;
+  --sans: 'Geist', system-ui, -apple-system, sans-serif;
+  --serif: 'Instrument Serif', Georgia, serif;
+  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, monospace;
+}
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.7 var(--sans); overflow-wrap: break-word; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 56px 24px 72px; }
+.eyebrow { font: 500 11px/1.4 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+h1 { font: 400 clamp(34px, 5vw, 54px)/1.08 var(--serif); letter-spacing: -.02em; margin: 0 0 18px; max-width: 20ch; }
+.lede { font-size: 19px; line-height: 1.6; color: var(--muted); max-width: 62ch; margin: 0 0 36px; }
+h2 { font: 400 32px/1.15 var(--serif); letter-spacing: -.01em; margin: 72px 0 8px; display: flex; gap: 14px; align-items: baseline; }
+h2 .n { font: 500 12px var(--mono); letter-spacing: .12em; color: var(--accent); }
+h3 { font: 600 17px/1.4 var(--sans); margin: 28px 0 8px; }
+p { margin: 0 0 14px; max-width: 72ch; }
+.sub { color: var(--muted); margin-bottom: 22px; }
+ul { margin: 0 0 16px; padding-left: 20px; max-width: 72ch; }
+li { margin: 0 0 8px; }
+code, .mono { font-family: var(--mono); font-size: .88em; }
+code { background: var(--paper-2); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
+pre { font: 13px/1.6 var(--mono); background: var(--card); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px; overflow-x: auto; margin: 0 0 16px; }
+b, strong { font-weight: 600; }
+
+.stats { display: grid; grid-template-columns: 1.15fr 1fr 1fr 0.9fr 1.05fr; border: 1px solid var(--rule); border-radius: 6px; background: var(--card); }
+.stat { padding: 18px 20px; border-left: 1px solid var(--rule); }
+.stat:first-child { border-left: 0; }
+.stat .v { font: 400 36px/1 var(--serif); letter-spacing: -.02em; }
+.stat .v.accent { color: var(--accent); }
+.stat .k { font: 500 10px/1.5 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-top: 8px; }
+
+.cards { display: grid; gap: 14px; grid-template-columns: 1.1fr 1fr 0.9fr; margin: 18px 0; }
+.cards.two { grid-template-columns: 1.1fr 0.9fr; }
+.card { background: var(--card); border: 1px solid var(--rule); border-radius: 6px; padding: 18px 20px; }
+.card h3 { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.card p, .card li { font-size: 15px; }
+.card p:last-child, .card ul:last-child { margin-bottom: 0; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.accent { background: var(--accent); }
+.dot.ink { background: var(--ink); }
+
+figure { margin: 22px 0 10px; }
+.diagram-container { width: 100%; overflow-x: auto; background: var(--paper); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.diagram-container svg { display: block; width: 100%; }
+.scroll-hint { display: none; font: 500 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--soft); margin: 0 0 6px; }
+@media (max-width: 1100px) { .scroll-hint { display: block; } }
+figcaption { font: italic 400 16px/1.5 var(--serif); color: var(--muted); margin-top: 10px; max-width: 80ch; }
+
+.table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--rule); border-radius: 6px; margin: 18px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; line-height: 1.6; }
+th, td { text-align: left; vertical-align: top; padding: 11px 14px; border-top: 1px solid var(--rule); overflow-wrap: break-word; }
+thead th { border-top: 0; font: 500 10.5px/1.5 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); background: var(--paper-2); }
+th[scope=row] { font-weight: 600; }
+td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+tr.total td, tr.total th { font-weight: 600; border-top: 1px solid var(--rule-solid); }
+.note { font-size: 13.5px; color: var(--soft); max-width: 80ch; }
+.callout { border-left: 2px solid var(--accent); padding: 4px 0 4px 18px; margin: 22px 0; font: italic 400 21px/1.45 var(--serif); color: var(--ink); max-width: 60ch; }
+footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--rule); font: 12px var(--mono); color: var(--soft); }
+
+@media (max-width: 860px) {
+  .stats { grid-template-columns: 1fr 1fr; }
+  .stat { border-left: 0; border-top: 1px solid var(--rule); }
+  .stat:nth-child(-n+2) { border-top: 0; }
+  .stat:nth-child(even) { border-left: 1px solid var(--rule); }
+  .cards, .cards.two { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .wrap { padding: 32px 16px 48px; }
+  h2 { font-size: 27px; margin-top: 56px; }
+  .lede { font-size: 17px; }
+}
+@media print {
+  body { background: #fff; }
+  .diagram-container { overflow: visible; }
+  .diagram-container svg { min-width: 0 !important; }
+  h2, figure, .card, tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+<p class="eyebrow">Technical proposal · Multi-tenant e-commerce</p>
+<h1>Many shops on one deployment, one database each</h1>
+<p class="lede">A design for running independent online shops on a single Laravel and Nuxt deployment. Each request finds its shop from the hostname and switches to that shop's own database. Caches, queues and sessions are scoped by shop id so data and failures do not cross tenants. This page covers the design and the parts I built.</p>
+
+<section class="stats" aria-label="Key figures">
+  <div class="stat"><div class="v accent">137</div><div class="k">Non-merge commits I authored, two repos</div></div>
+  <div class="stat"><div class="v">1 + N</div><div class="k">Databases: one registry, one per shop</div></div>
+  <div class="stat"><div class="v">3.2 ms</div><div class="k">Brotli per 537 KB page, was ≈ 430 ms at default level</div></div>
+  <div class="stat"><div class="v">11/s</div><div class="k">Catalog API HTTP plateau at 60 users, load test 2026-07-08, before my cache work</div></div>
+  <div class="stat"><div class="v">81</div><div class="k">Resources in the production Terraform</div></div>
+</section>
+
+<h2 id="problem"><span class="n">01</span>The problem</h2>
+<p>The platform serves many shops from one deployment. A shop has its own storefront domain, its own admin domain, catalog, customers, orders and database. An operator adds a shop from a platform admin screen and it goes live without a deploy. The storefront is a Nuxt 4 server-rendered app. The backend is Laravel 12 with the Lunar commerce package, and per-shop databases come from the Stancl tenancy package. They run as separate services behind one load balancer.</p>
+<ul>
+  <li><b>Identity comes from the hostname, and the storefront calls one shared API host.</b> The shop has to be recovered from the <code>Origin</code> header sent by the browser or by the storefront server. A wrong answer means one shop reading another shop's database.</li>
+  <li><b>Long-lived processes cross shops.</b> A queue worker runs jobs for any shop one after another, and PHP keeps static state between calls inside a worker. Any connection or cache that is not reset leaks into the next job.</li>
+  <li><b>Prices are computed by the backend and shown by the storefront.</b> Between the cart page and the payment call a discount can expire or a price can change. The customer must not be charged a total they did not see.</li>
+  <li><b>Capacity is small and was measured late.</b> A load test on the production stack on 2026-07-08, one task per service, put the catalog API at a plateau of about 11 HTTP/s with p95 near 7 s at 60 virtual users. The storefront gave about 6.7 HTTP/s at 60 users and started returning 502s. On the dev stack a profile of one uncached product-search request took 5.28 s, of which 3.28 s was price and discount evaluation for 385 variants across 5 products. Teammates wrote those test reports. These are baselines from before my cache hardening and before app autoscaling, and I have not rerun them.</li>
+</ul>
+
+<h2 id="goals"><span class="n">02</span>Design goals</h2>
+<div class="cards">
+  <div class="card"><h3><span class="dot accent"></span>Fail-closed host lookup</h3><p>If a host does not map to an active shop, the request is refused before any shop data is read. Unknown hosts get a blank page and unknown API calls get a 404.</p></div>
+  <div class="card"><h3><span class="dot ink"></span>Runtime shop provisioning</h3><p>A shop is a row in a central registry plus a database the app creates at runtime. That means the app holds a credential able to create databases, which I list as a limit in section 12.</p></div>
+  <div class="card"><h3><span class="dot"></span>Job-scoped tenancy</h3><p>A job starts tenancy from the shop id in its payload. Tenancy is ended after the job, whether it succeeded, failed or threw.</p></div>
+</div>
+<div class="cards two">
+  <div class="card"><h3><span class="dot ink"></span>Shop-keyed caching</h3><p>Cache keys carry the registry id of the shop. If the id cannot be resolved, nothing is read from the cache or written to it. Profile and address data is never cached.</p></div>
+  <div class="card"><h3><span class="dot"></span>Price-locked checkout</h3><p>Checkout review returns a fingerprint of the priced cart. Payment preparation recomputes it and refuses on a mismatch, so a changed price or an expired coupon forces a fresh look.</p></div>
+</div>
+
+<h2 id="architecture"><span class="n">03</span>Architecture</h2>
+<p class="sub">Two services behind one load balancer, a central database that holds the shop registry, one database per shop, and a Valkey node shared by cache, locks and queues.</p>
+<figure>
+<p class="scroll-hint" aria-hidden="true">Scroll sideways to see the full diagram →</p>
+<div class="diagram-container">
+<svg viewBox="0 0 1060 580" style="min-width:1060px" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="arch-title arch-desc">
+  <title id="arch-title">Multi-tenant commerce architecture</title>
+  <desc id="arch-desc">Visitors reach a load balancer that sends storefront traffic to a Nuxt storefront and API and admin traffic to a Laravel app; the app looks the shop up in a central registry database and then uses that shop's own database, while a Valkey node serves cache, locks and queues for Horizon workers that run shop jobs, and a payment gateway sends callbacks through the load balancer.</desc>
+  <defs>
+    <marker id="arch-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+    <marker id="arch-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#eb6c36"/></marker>
+  </defs>
+  <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+  <!-- arrows first -->
+  <line x1="180" y1="264" x2="238" y2="264" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arch-arrow)"/>
+  <rect x="192" y="244" width="36" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="210" y="253" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">HTTPS</text>
+
+  <line x1="320" y1="152" x2="320" y2="230" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arch-arrow)"/>
+  <rect x="328" y="186" width="46" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="332" y="195" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">WEBHOOK</text>
+
+  <path d="M 400 253 L 432 253 Q 440 253 440 245 L 440 128 Q 440 120 448 120 L 478 120" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arch-arrow)"/>
+  <rect x="448" y="184" width="56" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="452" y="193" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">HOST RULE</text>
+
+  <line x1="400" y1="275" x2="478" y2="275" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arch-arrow)"/>
+  <rect x="406" y="283" width="68" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="440" y="292" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">API · ADMIN</text>
+
+  <line x1="580" y1="152" x2="580" y2="230" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arch-arrow)"/>
+  <rect x="588" y="186" width="56" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="592" y="195" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">SSR FETCH</text>
+
+  <path d="M 680 253 L 732 253 Q 740 253 740 245 L 740 128 Q 740 120 748 120 L 798 120" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arch-arrow)"/>
+  <rect x="748" y="184" width="66" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="752" y="193" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">HOST LOOKUP</text>
+
+  <line x1="680" y1="275" x2="798" y2="275" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#arch-arrow-accent)"/>
+  <rect x="699" y="283" width="82" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="740" y="292" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SHOP DB SWITCH</text>
+
+  <line x1="580" y1="296" x2="580" y2="374" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arch-arrow)"/>
+  <rect x="588" y="330" width="78" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="592" y="339" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">CACHE · LOCKS</text>
+
+  <line x1="480" y1="408" x2="402" y2="408" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arch-arrow)"/>
+  <rect x="426" y="388" width="30" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="441" y="397" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">JOBS</text>
+
+  <path d="M 320 440 L 320 472 Q 320 480 328 480 L 892 480 Q 900 480 900 472 L 900 298" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arch-arrow)"/>
+  <rect x="567" y="460" width="66" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="600" y="469" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SHOP JOBS</text>
+
+  <!-- nodes -->
+  <g>
+    <rect x="40" y="232" width="140" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="40" y="232" width="140" height="64" rx="6" fill="rgba(79,93,117,0.10)" stroke="#7a8399" stroke-width="1"/>
+    <rect x="48" y="238" width="32" height="12" rx="2" fill="none" stroke="rgba(122,131,153,0.5)" stroke-width="0.8"/>
+    <text x="64" y="247" fill="#7a8399" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">USER</text>
+    <text x="110" y="268" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Visitors</text>
+    <text x="110" y="284" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">shop · shop admin</text>
+  </g>
+  <g>
+    <rect x="240" y="232" width="160" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="240" y="232" width="160" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+    <rect x="248" y="238" width="24" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.4)" stroke-width="0.8"/>
+    <text x="260" y="247" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">LB</text>
+    <text x="320" y="268" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Load balancer</text>
+    <text x="320" y="284" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">ALB · host rules</text>
+  </g>
+  <g>
+    <rect x="240" y="88" width="160" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="240" y="88" width="160" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+    <rect x="248" y="94" width="28" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.3)" stroke-width="0.8"/>
+    <text x="262" y="103" fill="#7a8399" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text>
+    <text x="320" y="124" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Payment gateway</text>
+    <text x="320" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">server callbacks</text>
+  </g>
+  <g>
+    <rect x="480" y="88" width="200" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="480" y="88" width="200" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+    <rect x="488" y="94" width="28" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.4)" stroke-width="0.8"/>
+    <text x="502" y="103" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">SSR</text>
+    <text x="580" y="124" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Storefront</text>
+    <text x="580" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Nuxt 4 · Fargate</text>
+  </g>
+  <g>
+    <rect x="480" y="232" width="200" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="480" y="232" width="200" height="64" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1.2"/>
+    <rect x="488" y="238" width="28" height="12" rx="2" fill="none" stroke="rgba(235,108,54,0.5)" stroke-width="0.8"/>
+    <text x="502" y="247" fill="#eb6c36" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">APP</text>
+    <text x="580" y="268" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Laravel app</text>
+    <text x="580" y="284" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">maps host to shop</text>
+  </g>
+  <g>
+    <rect x="800" y="88" width="200" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="800" y="88" width="200" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+    <rect x="808" y="94" width="24" height="12" rx="2" fill="none" stroke="rgba(79,93,117,0.5)" stroke-width="0.8"/>
+    <text x="820" y="103" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">DB</text>
+    <text x="900" y="124" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Central database</text>
+    <text x="900" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">shop registry · hosts</text>
+  </g>
+  <g>
+    <rect x="800" y="232" width="200" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="800" y="232" width="200" height="64" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1.2"/>
+    <rect x="808" y="238" width="24" height="12" rx="2" fill="none" stroke="rgba(235,108,54,0.5)" stroke-width="0.8"/>
+    <text x="820" y="247" fill="#eb6c36" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">DB</text>
+    <text x="900" y="268" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Shop databases</text>
+    <text x="900" y="284" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">one per shop</text>
+  </g>
+  <g>
+    <rect x="480" y="376" width="200" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="480" y="376" width="200" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+    <rect x="488" y="382" width="40" height="12" rx="2" fill="none" stroke="rgba(79,93,117,0.5)" stroke-width="0.8"/>
+    <text x="508" y="391" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CACHE</text>
+    <text x="580" y="412" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Valkey</text>
+    <text x="580" y="428" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">cache · locks · queue</text>
+  </g>
+  <g>
+    <rect x="240" y="376" width="160" height="64" rx="6" fill="#f5f5f5"/>
+    <rect x="240" y="376" width="160" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+    <rect x="248" y="382" width="28" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.4)" stroke-width="0.8"/>
+    <text x="262" y="391" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">JOB</text>
+    <text x="320" y="412" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Horizon workers</text>
+    <text x="320" y="428" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">tenancy per job</text>
+  </g>
+
+  <!-- legend strip -->
+  <line x1="40" y1="516" x2="1020" y2="516" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+  <text x="40" y="540" fill="#2d3142" font-size="8" font-weight="500" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+  <rect x="104" y="531" width="14" height="10" rx="2" fill="rgba(235,108,54,0.08)" stroke="#eb6c36"/>
+  <text x="124" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Core of this design</text>
+  <rect x="244" y="531" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142"/>
+  <text x="264" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Service</text>
+  <rect x="316" y="531" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75"/>
+  <text x="336" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Data store</text>
+  <rect x="404" y="531" width="14" height="10" rx="2" fill="rgba(79,93,117,0.10)" stroke="#7a8399"/>
+  <text x="424" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">People</text>
+  <rect x="476" y="531" width="14" height="10" rx="2" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)"/>
+  <text x="496" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">External service</text>
+  <line x1="612" y1="536" x2="632" y2="536" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#arch-arrow-accent)"/>
+  <text x="640" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Shop data path</text>
+  <line x1="740" y1="536" x2="760" y2="536" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arch-arrow)"/>
+  <text x="768" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Request</text>
+  <line x1="832" y1="536" x2="852" y2="536" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arch-arrow)"/>
+  <text x="860" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Async / callback</text>
+</svg>
+</div>
+<figcaption>The app reads no shop data until the host has been mapped to a registry row. Server-side calls from the storefront carry the shop's own origin, so the shared API host can tell shops apart.</figcaption>
+</figure>
+
+<div class="cards">
+  <div class="card"><h3><span class="dot accent"></span>Registry</h3><p>One row per shop in the central database: storefront domain, admin domain, project key, database host, port, name and credentials, time zone and an active flag. The numeric id of the row is the shop's identity. The database name is read from the registry row rather than derived from the hostname, so changing a shop's domain does not break its database mapping.</p></div>
+  <div class="card"><h3><span class="dot accent"></span>Shop database</h3><p>A schema named from a prefix and the registry id, created at provisioning. The tenancy package points a connection called <code>tenant</code> at it and the commerce package is pointed at the same connection. Credentials default to the app's own account unless the registry row carries its own.</p></div>
+  <div class="card"><h3><span class="dot"></span>Workers</h3><p>Horizon supervisors run the default queue, payment jobs, payment status checks and exports. Each job payload carries the shop id, tenancy starts from it, and a listener ends tenancy after every job.</p></div>
+</div>
+
+<h2 id="tenant-resolution"><span class="n">04</span>Finding the shop</h2>
+<p class="sub">Every HTTP request goes through one middleware that either binds a shop or refuses. The checks run in this order and the first one that matches decides.</p>
+<figure>
+<p class="scroll-hint" aria-hidden="true">Scroll sideways to see the full diagram →</p>
+<div class="diagram-container">
+<svg viewBox="0 0 1040 680" style="min-width:1040px" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="res-title res-desc">
+  <title id="res-title">Tenant resolution path</title>
+  <desc id="res-desc">Six ordered checks: infrastructure paths on central hosts, health probes, a host that maps to an active shop, payment callback routes, API paths and platform hosts; a matching shop is bound and the request reaches the app, central routes reach the app without a shop, unknown API calls get a 404 and unknown hosts get a blank page.</desc>
+  <defs>
+    <marker id="res-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+    <marker id="res-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#eb6c36"/></marker>
+  </defs>
+  <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+  <!-- spine -->
+  <g stroke="#4f5d75" stroke-width="1.2">
+    <line x1="460" y1="108" x2="460" y2="130" marker-end="url(#res-arrow)"/>
+    <line x1="460" y1="188" x2="460" y2="210" marker-end="url(#res-arrow)"/>
+    <line x1="460" y1="268" x2="460" y2="290" marker-end="url(#res-arrow)"/>
+    <line x1="460" y1="348" x2="460" y2="370" marker-end="url(#res-arrow)"/>
+    <line x1="460" y1="428" x2="460" y2="450" marker-end="url(#res-arrow)"/>
+    <line x1="460" y1="508" x2="460" y2="538" marker-end="url(#res-arrow)"/>
+  </g>
+  <g font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em" fill="#4f5d75">
+    <rect x="468" y="113" width="22" height="12" rx="2" fill="#f5f5f5"/><text x="472" y="122">NO</text>
+    <rect x="468" y="193" width="22" height="12" rx="2" fill="#f5f5f5"/><text x="472" y="202">NO</text>
+    <rect x="468" y="273" width="22" height="12" rx="2" fill="#f5f5f5"/><text x="472" y="282">NO</text>
+    <rect x="468" y="353" width="22" height="12" rx="2" fill="#f5f5f5"/><text x="472" y="362">NO</text>
+    <rect x="468" y="433" width="22" height="12" rx="2" fill="#f5f5f5"/><text x="472" y="442">NO</text>
+    <rect x="468" y="517" width="22" height="12" rx="2" fill="#f5f5f5"/><text x="472" y="526">NO</text>
+  </g>
+
+  <!-- branches to the app -->
+  <g stroke="#4f5d75" stroke-width="1.2">
+    <line x1="620" y1="80" x2="738" y2="80" marker-end="url(#res-arrow)"/>
+    <line x1="620" y1="160" x2="738" y2="160" marker-end="url(#res-arrow)"/>
+    <line x1="620" y1="320" x2="738" y2="320" marker-end="url(#res-arrow)"/>
+    <line x1="620" y1="480" x2="738" y2="480" marker-end="url(#res-arrow)"/>
+    <line x1="300" y1="400" x2="242" y2="400" marker-end="url(#res-arrow)"/>
+  </g>
+  <line x1="620" y1="240" x2="738" y2="240" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#res-arrow-accent)"/>
+  <g font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em" fill="#4f5d75" text-anchor="middle">
+    <rect x="640" y="60" width="78" height="12" rx="2" fill="#f5f5f5"/><text x="679" y="69">YES · CENTRAL</text>
+    <rect x="648" y="140" width="62" height="12" rx="2" fill="#f5f5f5"/><text x="679" y="149">YES · SKIP</text>
+    <rect x="648" y="220" width="62" height="12" rx="2" fill="#f5f5f5"/><text x="679" y="229">YES · BIND</text>
+    <rect x="648" y="300" width="62" height="12" rx="2" fill="#f5f5f5"/><text x="679" y="309">YES · PASS</text>
+    <rect x="640" y="460" width="78" height="12" rx="2" fill="#f5f5f5"/><text x="679" y="469">YES · CENTRAL</text>
+    <rect x="260" y="380" width="22" height="12" rx="2" fill="#f5f5f5"/><text x="271" y="389">YES</text>
+  </g>
+
+  <!-- checks -->
+  <g font-family="'Geist', sans-serif">
+    <rect x="300" y="52" width="320" height="56" rx="6" fill="#ffffff" stroke="#2d3142"/>
+    <text x="460" y="76" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Horizon or docs path?</text>
+    <text x="460" y="92" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">central hosts only, others get 404</text>
+
+    <rect x="300" y="132" width="320" height="56" rx="6" fill="#ffffff" stroke="#2d3142"/>
+    <text x="460" y="156" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Health probe?</text>
+    <text x="460" y="172" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">answered with no registry lookup</text>
+
+    <rect x="300" y="212" width="320" height="56" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1.2"/>
+    <text x="460" y="236" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Host maps to an active shop?</text>
+    <text x="460" y="252" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">API: Origin, Referer, X-Forwarded-Host, Host</text>
+
+    <rect x="300" y="292" width="320" height="56" rx="6" fill="#ffffff" stroke="#2d3142"/>
+    <text x="460" y="316" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Payment callback or shop info route?</text>
+    <text x="460" y="332" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">these routes carry no shop host</text>
+
+    <rect x="300" y="372" width="320" height="56" rx="6" fill="#ffffff" stroke="#2d3142"/>
+    <text x="460" y="396" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">API path?</text>
+    <text x="460" y="412" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">unresolved API calls are refused</text>
+
+    <rect x="300" y="452" width="320" height="56" rx="6" fill="#ffffff" stroke="#2d3142"/>
+    <text x="460" y="476" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Platform host?</text>
+    <text x="460" y="492" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">central admin and setup pages</text>
+  </g>
+
+  <!-- outcomes -->
+  <g font-family="'Geist', sans-serif">
+    <rect x="740" y="52" width="260" height="456" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75"/>
+    <rect x="748" y="58" width="28" height="12" rx="2" fill="none" stroke="rgba(79,93,117,0.5)" stroke-width="0.8"/>
+    <text x="762" y="67" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">APP</text>
+    <text x="870" y="272" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Handled by the app</text>
+    <text x="870" y="290" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">bound: the shop database is the default</text>
+    <text x="870" y="304" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">unbound: central database only</text>
+
+    <rect x="40" y="372" width="200" height="56" rx="6" fill="rgba(79,93,117,0.10)" stroke="#7a8399"/>
+    <text x="140" y="396" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Not found</text>
+    <text x="140" y="412" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">404 · reveals nothing</text>
+
+    <rect x="300" y="540" width="320" height="64" rx="6" fill="rgba(79,93,117,0.10)" stroke="#7a8399"/>
+    <text x="460" y="566" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Blank page</text>
+    <text x="460" y="584" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">unknown host · no back-office paths shown</text>
+  </g>
+
+  <!-- legend -->
+  <line x1="40" y1="632" x2="1000" y2="632" stroke="rgba(45,49,66,0.12)"/>
+  <text x="40" y="656" fill="#2d3142" font-size="8" font-weight="500" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+  <rect x="104" y="647" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142"/>
+  <text x="124" y="656" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Check</text>
+  <rect x="196" y="647" width="14" height="10" rx="2" fill="rgba(235,108,54,0.08)" stroke="#eb6c36"/>
+  <text x="216" y="656" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Shop lookup (core of this design)</text>
+  <rect x="428" y="647" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75"/>
+  <text x="448" y="656" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Reaches the app</text>
+  <rect x="564" y="647" width="14" height="10" rx="2" fill="rgba(79,93,117,0.10)" stroke="#7a8399"/>
+  <text x="584" y="656" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Refusal</text>
+</svg>
+</div>
+<figcaption>The lookup sits third because the two checks above it must work without touching the registry. Everything below it handles the case where no shop was found.</figcaption>
+</figure>
+
+<p>The same logic in pseudocode, written from the middleware and the resolver:</p>
+<pre>host = request.host
+if request is an API call:
+    host = first of [Origin, Referer, X-Forwarded-Host] that is a valid hostname
+           (letters, digits, dots, hyphens, at most 253 characters)
+           and is not a platform host; otherwise request.host
+
+id   = cache.get("host:" + host)                 # 60 s, 0 means "no such shop"
+shop = id ? registry.find(id) : registry.lookup(host, host with or without "www.")
+if shop is missing or not active:
+    cache.forget(host); shop = registry.lookup(host, ...)
+    cache.put("host:" + host, shop ? shop.id : 0, 60 s)
+
+if shop:
+    request.shop = shop                          # set first, cache invalidation reads it
+    tenancy.initialize(shop)                     # switches the "tenant" connection
+    commerce.connection = "tenant"
+    app.timezone = shop.timezone or default</pre>
+<ul>
+  <li>Dual-domain lookup: the storefront domain and the admin domain live on the same registry row. The lookup asks for the host and its <code>www</code> twin in a single query and prefers an exact storefront match, then an admin match, then the first row.</li>
+  <li>API origin fallback: calls from the browser and from the storefront server arrive on one API hostname, so the shop is read from <code>Origin</code>, then <code>Referer</code>, then the forwarded host. The resolver's code comments say <code>Origin</code> covers browser calls across origins, <code>Referer</code> covers server-side rendering and some Safari cases where <code>Origin</code> is missing, and the forwarded host covers nginx passing the shop hostname when the request host is still the API host. Platform hosts are skipped in that chain so an admin page cannot name itself as a shop.</li>
+  <li>Host cache: it stores the shop id for 60 s, and unknown hosts are cached as 0. A cached id is read back by primary key and rechecked for activity, which replaces the two-column domain query (<code>domain</code> or <code>admin_domain</code>, with the <code>www</code> twin) on most requests and still lets deactivation take effect on the next request. Pointing a domain at a different shop waits for the entry to expire.</li>
+  <li>Health probes: the load balancer checks each target every 30 s, and without this skip those checks would hit the central database from every task.</li>
+  <li>Payment callbacks: they arrive on the central API host with no shop host. They pass without a shop and the shop is found later from the payload. The public shop-info route passes too, and its controller decides whether the shop may be shown.</li>
+</ul>
+
+<h2 id="caching"><span class="n">05</span>Caching across many shops</h2>
+<p class="sub">Most of my cache work in the backend went into product search, the slowest read on the site, and into the storefront's page HTML.</p>
+<p>The scheme was written by teammates before I touched it. A cached response is stored under a key made from the shop's registry id, a scope name, an entity id, a version number and a hash of the request. Invalidating a scope means incrementing its version, so no key scan is needed. The default cache store is tagged per shop by the tenancy package, so a version bump made from the platform admin and a read made on a shop request would land in different stores. The cache therefore uses the untagged store and puts the shop id in the key. If the shop id cannot be resolved, the cache neither reads nor writes. Profile and address scopes are forced to a TTL of 0.</p>
+
+<h3>What the first measurement said</h3>
+<p>A stress test on the dev stack on 2026-05-27 recorded php-fpm at 91% CPU (699 of 768 units). Valkey was almost idle, at 0.7% engine CPU and 3.49% memory. Each SSR page triggered 2 to 5 API calls and none of the busy ones were cached.</p>
+<div class="table-wrap">
+<table>
+  <colgroup><col style="width:34%"><col style="width:33%"><col></colgroup>
+  <thead><tr><th scope="col">Endpoint</th><th scope="col" class="num">Average latency, uncached, dev</th><th scope="col" class="num">TTL as shipped</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Shop info (5 queries)</th><td class="num">0.801 s</td><td class="num">300 s</td></tr>
+    <tr><th scope="row">Banners</th><td class="num">0.722 s</td><td class="num">300 s</td></tr>
+    <tr><th scope="row">Collections</th><td class="num">0.658 s</td><td class="num">300 s</td></tr>
+    <tr><th scope="row">Product search</th><td class="num">0.753 s</td><td class="num">120 s</td></tr>
+    <tr><th scope="row">Posts list</th><td class="num">≈ 0.7 s</td><td class="num">120 s</td></tr>
+    <tr><th scope="row">Post detail</th><td class="num">≈ 0.7 s</td><td class="num">300 s</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="note">Latencies come from the cache plan written on 2026-05-27. TTLs come from the shipped configuration. I do not have an after-latency measurement for this work in the repository, so I make no speed-up claim for it. The 0.753 s here and the 5.28 s in section 1 come from different measurements (a stress-test average and one profiled request). I did not check the query or catalog size behind each, so I do not compare them.</p>
+
+<h3>Search cache stampede, 2026-08-29</h3>
+<p>The search cache key included a discount time slot that rotated every minute, so discount start and end times would take effect promptly. At every minute boundary all search keys expired together, every worker recomputed the same expensive payload at once, and that produced the incident of 2026-08-29. The repository calls it a cache stampede and records no CPU, error-rate or latency figures for it.</p>
+<figure>
+<p class="scroll-hint" aria-hidden="true">Scroll sideways to see the full diagram →</p>
+<div class="diagram-container">
+<svg viewBox="0 0 1060 580" style="min-width:1060px" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="cache-title cache-desc">
+  <title id="cache-title">Cache lookup with single-flight lock</title>
+  <desc id="cache-desc">A storefront API request looks up a key made from shop, scope, version and parameters; a hit returns the payload, a miss takes a per-key lock where one holder computes and stores the value and everyone else waits up to 55 seconds before a final read; a shop admin save bumps the scope version, which changes the key.</desc>
+  <defs>
+    <marker id="cache-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+  </defs>
+  <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+  <!-- arrows first -->
+  <line x1="200" y1="120" x2="278" y2="120" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#cache-arrow)"/>
+  <rect x="217" y="100" width="46" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="240" y="109" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REQUEST</text>
+
+  <line x1="480" y1="120" x2="598" y2="120" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#cache-arrow)"/>
+  <rect x="528" y="100" width="24" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="540" y="109" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">HIT</text>
+
+  <line x1="380" y1="152" x2="380" y2="230" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#cache-arrow)"/>
+  <rect x="388" y="186" width="30" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="392" y="195" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">MISS</text>
+
+  <line x1="480" y1="264" x2="598" y2="264" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#cache-arrow)"/>
+  <rect x="515" y="244" width="50" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="540" y="253" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ACQUIRED</text>
+
+  <line x1="700" y1="232" x2="700" y2="154" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#cache-arrow)"/>
+  <rect x="708" y="186" width="34" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="712" y="195" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">VALUE</text>
+
+  <line x1="380" y1="296" x2="380" y2="374" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#cache-arrow)"/>
+  <rect x="388" y="330" width="30" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="392" y="339" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">BUSY</text>
+
+  <line x1="480" y1="408" x2="598" y2="408" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#cache-arrow)"/>
+  <rect x="525" y="388" width="30" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="540" y="397" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">55 S</text>
+
+  <line x1="940" y1="232" x2="940" y2="154" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#cache-arrow)"/>
+  <rect x="948" y="186" width="38" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="952" y="195" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em">SAVED</text>
+
+  <path d="M 940 88 L 940 68 Q 940 60 932 60 L 388 60 Q 380 60 380 68 L 380 86" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#cache-arrow)"/>
+  <rect x="627" y="40" width="66" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="660" y="49" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">VERSION + 1</text>
+
+  <!-- nodes -->
+  <g font-family="'Geist', sans-serif">
+    <rect x="40" y="88" width="160" height="64" rx="6" fill="#ffffff" stroke="#2d3142"/>
+    <text x="120" y="124" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">API request</text>
+    <text x="120" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">shop already bound</text>
+
+    <rect x="280" y="88" width="200" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75"/>
+    <text x="380" y="124" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Cache lookup</text>
+    <text x="380" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">shop · scope · version · params</text>
+
+    <rect x="600" y="88" width="200" height="64" rx="6" fill="#ffffff" stroke="#2d3142"/>
+    <text x="700" y="124" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Return payload</text>
+    <text x="700" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">no query runs</text>
+
+    <rect x="280" y="232" width="200" height="64" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1.2"/>
+    <text x="380" y="268" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Single-flight lock</text>
+    <text x="380" y="284" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">one holder per key · 90 s lease</text>
+
+    <rect x="600" y="232" width="200" height="64" rx="6" fill="#ffffff" stroke="#2d3142"/>
+    <text x="700" y="268" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Holder computes</text>
+    <text x="700" y="284" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">heavy query, then store</text>
+
+    <rect x="280" y="376" width="200" height="64" rx="6" fill="#ffffff" stroke="#2d3142"/>
+    <text x="380" y="412" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Everyone else waits</text>
+    <text x="380" y="428" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">poll 250 ms · reread on release</text>
+
+    <rect x="600" y="376" width="200" height="64" rx="6" fill="#ffffff" stroke="#2d3142"/>
+    <text x="700" y="412" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Wait expired</text>
+    <text x="700" y="428" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">last read, else fail · no recompute</text>
+
+    <rect x="860" y="232" width="160" height="64" rx="6" fill="rgba(79,93,117,0.10)" stroke="#7a8399"/>
+    <text x="940" y="268" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Shop admin</text>
+    <text x="940" y="284" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">saves price · tag · option</text>
+
+    <rect x="860" y="88" width="160" height="64" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1.2"/>
+    <text x="940" y="124" fill="#2d3142" font-size="12" font-weight="600" text-anchor="middle">Version bump</text>
+    <text x="940" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">scope counter + 1</text>
+  </g>
+
+  <!-- legend strip -->
+  <line x1="40" y1="516" x2="1020" y2="516" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+  <text x="40" y="540" fill="#2d3142" font-size="8" font-weight="500" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+  <rect x="104" y="531" width="14" height="10" rx="2" fill="rgba(235,108,54,0.08)" stroke="#eb6c36"/>
+  <text x="124" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Core of this design</text>
+  <rect x="244" y="531" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142"/>
+  <text x="264" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Step</text>
+  <rect x="316" y="531" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75"/>
+  <text x="336" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Cache store</text>
+  <rect x="420" y="531" width="14" height="10" rx="2" fill="rgba(79,93,117,0.10)" stroke="#7a8399"/>
+  <text x="440" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">People</text>
+  <line x1="524" y1="536" x2="544" y2="536" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#cache-arrow)"/>
+  <text x="552" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Request path</text>
+  <line x1="652" y1="536" x2="672" y2="536" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#cache-arrow)"/>
+  <text x="680" y="540" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Side effect</text>
+</svg>
+</div>
+<figcaption>A waiter that runs out of time reads once more and then fails. The storefront can retry a failed request cheaply. Letting timed-out waiters recompute would trigger the same stampede.</figcaption>
+</figure>
+<ol style="margin:0 0 16px;padding-left:22px;max-width:72ch">
+  <li>Take the slot out of the key. Staleness around a discount's start and end is now bounded by the 120 s TTL.</li>
+  <li>Add a single-flight lock around the producer. The pseudocode below is mine, written from the change.</li>
+  <li>Pin the regression with a test. The test requests a search at second 50 of a minute, changes the product with raw SQL so no observer fires, moves the clock 20 s across the boundary and expects the old payload. It passes only if the key no longer depends on the minute.</li>
+</ol>
+<pre>value = cache.get(key)
+if value exists: return value
+
+wait up to 55 s for lock("lock:" + key, lease 90 s):
+    got it:  value = cache.get(key) or compute()      # re-check, then compute
+             cache.put(key, value, ttl); return value
+on wait timeout:
+    value = cache.get(key)
+    if value exists: return value
+    raise                                              # never compute here
+
+# stores without lock support fall back to plain compute-and-store</pre>
+<p>The 55 s wait is kept under the web server's 60 s timeout, so a waiting request ends with an answer or a clean error and never a timeout from the web server. The lock lease is 90 s, which caps how long a holder that dies can block a key; I did not record why I chose 90 rather than another value.</p>
+
+<h3>Stale search results after admin edits, 2026-08-30</h3>
+<p>With a longer-lived cache the risk reverses, because an admin saves a change and the shop keeps showing the old one. On 2026-08-30 I went through what a product search response contains and found saves that did not bump the search version. Price rows, option and option-value rows and tags had no observer. Collection attach, variant option edits and bulk price edits arrive as events from the admin package, so I listened for those too. Tag sync runs as a queued job, which means a model observer fires before the pivot rows are written. The bump has to happen after that job finishes, so I added a listener on job completion for that one job class. Eight tests went in with the change, including one that edits a price and checks that search shows it on the next request.</p>
+<p>In the same commit I memoised the active tax zone and the tax rates per request, keyed by shop id, and pre-linked the variant, product and price relations that pricing otherwise lazy-loads for each variant. A query-log test asserts one query each for the zone, the rates and the rate amounts. A second test switches shops inside one process and expects the second shop to get its own rate, which is the cross-shop case from section 1 in miniature.</p>
+
+<h3>At the storefront</h3>
+<ul>
+  <li>HTML compression: on 2026-06-25 the production home page was about 537 KB of HTML and went out uncompressed. The production Terraform has one CloudFront distribution and it serves the media bucket, so storefront HTML goes from the load balancer to the Nuxt task, and a load balancer does not compress responses. That left the Nuxt server as the place to do it. I added a Nitro plugin that picks Brotli or gzip from <code>Accept-Encoding</code> and respects q-values, so <code>br;q=0, gzip;q=1</code> gets gzip. It only touches <code>text/html</code> bodies over 1,024 bytes that are not already encoded, merges <code>Vary</code> and sets <code>Content-Length</code>. Brotli runs at quality 5 and asynchronously. My benchmark note in the code puts it at about 3.2 ms for the 537 KB page, against about 430 ms at the library's default quality 11. Eighteen unit cases cover the negotiation and the guards. I recorded no compressed size, and the timings come from that note rather than a rerun.</li>
+  <li>Server-rendered hero banner: the home page used to render its hero only after hydration. I moved the first banner to server markup with a high-priority preload, mount the carousel only after hydration and only when there is more than one banner, and made campaigns and news server-rendered. The catalog shelf stays client-rendered because prices depend on the signed-in customer's group and server markup would leak a guest price or a member price. I have no measured delta for this change.</li>
+  <li>Removed ISR and SWR rules: on 2026-05-27 at 16:39 I added route-level ISR and SWR rules for the public pages and for <code>/products</code>. At 22:37 I removed them. The configuration today carries comments that give two reasons for leaving page HTML uncached. Home and product pages show customer-group prices, and the cached <code>/news</code> HTML and redirects sent a reload on a shop to <code>/landing</code> and then to <code>/</code>. The comment does not say which cache key was involved.</li>
+</ul>
+
+<h2 id="cart"><span class="n">06</span>Cart and checkout consistency</h2>
+<p class="sub">The backend owns every price. The storefront renders them, so the contract is about when the storefront has to ask again.</p>
+<div class="table-wrap">
+<table>
+  <colgroup><col style="width:17%"><col style="width:27%"><col style="width:28%"><col></colgroup>
+  <thead><tr><th scope="col">Moment</th><th scope="col">Storefront asks</th><th scope="col">Backend does</th><th scope="col">Storefront reacts</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Open the cart</th><td>Full cart read</td><td>Reconciles standard and pre-order buckets, recalculates each, adds tax and shipping, builds pricing and a fingerprint</td><td>Renders lines and totals; shows the backend's notice if it removed a stale coupon</td></tr>
+    <tr><th scope="row">Header badge</th><td>Cart read with the checkout part switched off</td><td>Skips tax and shipping; pricing and fingerprint come back null</td><td>Uses it for counts only</td></tr>
+    <tr><th scope="row">Add or edit a line</th><td>Line write</td><td>Writes, recalculates, returns that one line</td><td>Merges the line into its store; reads the full cart again if a coupon or a bundle offer is involved</td></tr>
+    <tr><th scope="row">Press Checkout</th><td>Checkout review</td><td>Returns totals, fingerprint and stock shortfalls</td><td>Stops on a stock shortfall; compares totals with the cart and warns on drift</td></tr>
+    <tr><th scope="row">Address, shipping</th><td>Write, then review again</td><td>Shipping fee is outside the fingerprint</td><td>Compares totals, not only the fingerprint</td></tr>
+    <tr><th scope="row">Pay</th><td>Prepare, with the fingerprint</td><td>Recomputes; on mismatch answers 422 with a refresh-review action; otherwise snapshots an order</td><td>Reads review and cart again and shows the backend's message</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="note">This contract lives in the storefront docs and in backend code my teammates wrote. I describe it because the cart work below had to sit inside it.</p>
+<p>The fingerprint is a SHA-1 over four parts: the commerce package's own fingerprint (purchasable, quantity, tax-exclusive subtotal, coupon code), the cart discount total, the per-line discount totals and the sorted ids of the discounts used. Because discount data is in it, a coupon that expires between review and payment changes the fingerprint and sends the customer back to review. After payment is prepared the order is a snapshot, so payment itself does not recheck discounts.</p>
+
+<h3>The per-line note, 2026-10-16</h3>
+<p>The change adds a free-text request of up to 200 characters to each cart line. A column on the product switches it on. The note shows in the admin order screen, in mail and in the order PDF. It touched 30 files. The part I describe here is the cart concurrency.</p>
+<p>Add, update, guest merge and bucket reconcile used to run without row locks. Adding a line now runs in a transaction that locks the cart row, then re-resolves the cart by id for the shop, bucket kind and owner (signed-in user or guest) while holding the lock, so ownership is checked on the locked row. Before the change the cart service had no <code>lockForUpdate</code> call and after it has three. When a guest cart merges into a user cart at login, both carts are locked in ascending id order, so two merges that touch the same pair wait in the same order and cannot deadlock. The commit message lists the locking together with the note feature, and I have no failing case or incident recorded behind it.</p>
+<p>If a line with the same variant and meta already exists, the two notes are joined with a separator, and a note already present is not added twice. A re-ordered line keeps its old note only if the product still accepts notes. The bucket reconciler now updates only lines that actually sit in the wrong bucket.</p>
+<pre>add_line(cart_id, variant, qty, note):
+    begin transaction
+        lock cart row; re-resolve cart for (shop, bucket, owner)
+        check stock and purchasability
+        if product does not accept notes: drop note
+        line = existing line with same (variant, meta) or new
+        line.qty += qty; line.note = join_distinct(line.note, note, "\n---\n")
+    commit</pre>
+<p>Nine new test methods went in with it, plus changes to existing mail, PDF and merge tests.</p>
+
+<h2 id="aws"><span class="n">07</span>Running it on AWS</h2>
+<p class="sub">Dev and production share one Terraform layout. I wrote the first version of both on 2026-05-11 and made 32 of the 62 commits that touch the infra folder.</p>
+<div class="table-wrap">
+<table>
+  <colgroup><col style="width:20%"><col style="width:36%"><col></colgroup>
+  <thead><tr><th scope="col"></th><th scope="col">Dev</th><th scope="col">Production</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Compute</th><td>ECS on one <code>t3a.medium</code> instance, autoscaling group fixed at 1</td><td>Fargate, awsvpc networking</td></tr>
+    <tr><th scope="row">App task</th><td>768 CPU units, 1,280 MiB</td><td>1,024 CPU units, 2,048 MiB; storefront the same; Horizon 256 / 2,048; scheduler 256 / 512</td></tr>
+    <tr><th scope="row">Database</th><td>RDS MySQL 8.0, <code>db.t3.micro</code>, single AZ, backups off, no deletion protection</td><td>Aurora MySQL 8.0, one writer <code>db.r5.large</code>, encrypted, 7-day backups, deletion protection, final snapshot</td></tr>
+    <tr><th scope="row">Cache and queue</th><td>Valkey 9.0, <code>cache.t3.micro</code>, one node</td><td>Valkey 9.0, <code>cache.t3.micro</code>, one node, failover and multi-AZ off</td></tr>
+    <tr><th scope="row">Media</th><td>S3 bucket with a public-read policy</td><td>Private S3 bucket behind CloudFront with origin access control</td></tr>
+    <tr><th scope="row">Scaling</th><td>None</td><td>App service 2 to 20 tasks at 60% CPU, 60 s scale-out and 300 s scale-in cooldowns; other services set by an operator</td></tr>
+    <tr><th scope="row">Network</th><td colspan="2">No NAT gateway in either environment. Tasks run in public subnets with public addresses. Database and cache sit in private subnets.</td></tr>
+  </tbody>
+</table>
+</div>
+<ul>
+  <li>Deploys: a push to <code>develop</code> deploys dev and a push to <code>production</code> deploys production. The production workflow uses one concurrency group and never cancels a run in progress. It builds the app and web-server images, tags them with the short commit SHA, renders each service's task definition with the new image and updates the service. On 2026-06-23 I changed the dev pipeline from <code>--force-new-deployment</code> to registering a new task-definition revision per deploy: read the current definition, drop the read-only fields, swap the image tags, register, update the service. Each deploy points to a commit-tagged image, so a rollback returns to a known build instead of re-pulling a mutable tag.</li>
+  <li>Rollout behavior: production deploys run with <code>wait-for-service-stability</code> off, so the workflow ends before the rollout does. I set that in the 2026-06-23 pipeline change and the commit gives no reason. The app service has a deployment circuit breaker with rollback and a 120 s health grace period. Horizon and the scheduler have neither, so a bad rollout there does not fail the workflow.</li>
+  <li>Initial task count: every service is created with a desired count of 0 and Terraform ignores later changes to it. An operator scales up after the first image push, and autoscaling or manual counts are never reverted by an apply.</li>
+  <li>Health check: the storefront target group checks <code>/health</code> every 30 s with a 15 s timeout and accepts 200 to 399. I added the route as a one-line handler on 2026-05-26 and wrote the 200 to 399 matcher on 2026-06-09, with the same value in dev. No reason is recorded. A match on 200 alone would be stricter, because today a redirect counts as healthy.</li>
+  <li>Load balancer logs: I added access logs to a bucket with SSE-S3 and a 90-day expiry. The delivery principal is the regional load-balancer account, because the region predates the 2022 principal change. The encryption is S3-managed because the log delivery service rejects KMS keys.</li>
+  <li>Secrets: parameters come from SSM Parameter Store at container start. For the legacy member database of one shop I seed placeholder parameters with <code>ignore_changes</code> on the value, so the real values are typed into the console and never reach Terraform state. A sentinel value of <code>off</code> keeps the feature disabled until a numeric shop id is set.</li>
+</ul>
+<h3>Sizing and scaling history</h3>
+<p>The commit log shows these sizing moves. Aurora went from <code>db.t3.medium</code> on 2026-05-11 to <code>db.t4g.medium</code> on 2026-06-16 and to <code>db.r5.large</code> on 2026-09-15. Valkey went from <code>cache.t3.micro</code> to <code>cache.t3.medium</code> on 2026-06-15 and back to micro the next day. The commit messages give no reason for the Valkey change. The dev stress test supports staying small on the cache, since its engine CPU was 0.7%. The load-test report written in July ranks the Aurora writer third among bottlenecks once the app scales out, and the 2026-09-15 commit that raised the instance class is the same one that enabled app autoscaling up to 20 tasks. Horizon memory went from 512 to 2,048 MiB on 2026-06-25 in a commit with no stated reason, and the infra doc still describes Horizon at 512 CPU units and 1,024 MiB.</p>
+<p>My first production Terraform defined autoscaling for all four services. On 2026-06-15 I removed it and left a comment saying to add it back once real traffic gave a CPU baseline to tune against. On 2026-09-15 I enabled it for the app service. The comment in the file says I did it first in the console, and the commit adds the Terraform with the import commands to run before the next apply.</p>
+
+<h2 id="security"><span class="n">08</span>Security and data integrity</h2>
+<div class="table-wrap">
+<table>
+  <colgroup><col style="width:30%"><col></colgroup>
+  <thead><tr><th scope="col">Threat</th><th scope="col">Control</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">A host that maps to no shop</th><td>Blank page for pages, 404 for API calls. Only the shop-info route and payment callbacks pass without a shop.</td></tr>
+    <tr><th scope="row">Malformed or platform hosts in <code>Origin</code> or <code>Referer</code></th><td>Host strings are validated by pattern and length, platform hosts are skipped, and the result must match an active registry row. A client can still name another active shop's domain, and the request then runs as that shop. I did not trace what the authenticated routes check beyond this.</td></tr>
+    <tr><th scope="row">One shop's cached answer served to another</th><td>The shop id is in every key. An unresolved id means no read, no write and no version bump. Profile and address scopes have a TTL of 0 whatever the environment says.</td></tr>
+    <tr><th scope="row">A job running under the wrong shop</th><td>Tenancy starts from the shop id in the queue payload. If the job also carries its own shop id and the two differ, it throws. Tenancy ends after every processed, failed or excepted job.</td></tr>
+    <tr><th scope="row">Tokens issued under an old policy</th><td>Every authenticated route checks that the email is verified. A user who is not verified gets a 403 even with a token issued before the rule existed.</td></tr>
+    <tr><th scope="row">Account enumeration and mail abuse</th><td>Resend answers with the same 200 for unknown, verified and unverified addresses. It is limited per email (3 sends per 15 minutes by default) on top of the IP throttle. The availability check has its own limit, and uniqueness is still enforced at registration.</td></tr>
+    <tr><th scope="row">Guessing legacy member passwords</th><td>10 failures per 10 minutes per shop and hashed email, constant-time hash comparison, exactly one matching row required, logs carry the exception class and a legacy id and no email or password.</td></tr>
+    <tr><th scope="row">Secrets in state or logs</th><td>Placeholder SSM parameters with the value ignored by Terraform. No secret values in task definitions.</td></tr>
+    <tr><th scope="row">Forged payment callbacks</th><td>A signature-verification middleware on the callback routes, plus source-IP enforcement switched on in production.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3>The cookie trap, 2026-08-26</h3>
+<p>Before that date a user got a session at registration. I made email verification mandatory: registration returns no tokens, login is refused until the address is verified, and the authentication middleware rejects unverified users on every route. That rejects tokens issued earlier without a revocation list. It also created a trap. Sessions from the old flow lived in an HttpOnly cookie, which page script cannot delete, and logout sat behind the same middleware, so those users would get a 403 on everything including logout. The 403 response now clears the cookie itself. Resend no longer needs a bearer token, since the person who needs it cannot log in. It returns the same answer whether or not the address exists. Sixteen tests went in with that commit and four more with the checkout gate on 2026-08-21.</p>
+
+<h3>Migrating members from an older store, 2026-11-25</h3>
+<p>One shop had members in an older PHP e-commerce platform and wanted them to keep their passwords and points. The change is switched on for that one shop id only. On a first login with no local account, the app checks the credentials against the legacy member table over a read-only connection and then creates the local user and customer inside a transaction on the shop's connection.</p>
+<pre>on login(email, password) for the special shop, no local account:
+    if rate_limiter.too_many(shop, sha1(email)): return refuse
+    rows = legacy.members where email = ? and active, limit 2
+    if count(rows) != 1: return refuse
+    expected = hmac_sha256(password + ":" + site_secret, key = row.salt)   # sha1 form when no salt
+    if row.hash is empty or not constant_time_equal(row.hash, expected):
+        rate_limiter.hit(shop, sha1(email), 10 min); return refuse
+    transaction on the shop connection:
+        create user (email verified), create customer with kana names and phone,
+        create the default address only if it passes length and postcode checks
+    points are never copied; account reads them live and returns null if
+    unlinked, locked or deleted</pre>
+<p>Any exception in that path is logged without personal data and surfaces as a normal 401, so a legacy database outage cannot lock out people who already have local accounts. A unique, nullable column holds the legacy member id. The storefront shows the points and a one-time welcome dialog on the first migrated login. I read points live from the legacy table instead of copying them, and the commit does not say why. The lookup takes at most two rows and refuses unless exactly one matches, so an ambiguous email never picks a row; I have no evidence that duplicates exist in that table. The limiter key holds a SHA-1 of the email rather than the address. Twenty-five backend tests and nine storefront cases cover it.</p>
+
+<h2 id="decisions"><span class="n">09</span>Key engineering decisions</h2>
+<p class="sub">The database-per-shop model, the version-bump cache scheme and the checkout fingerprint came from teammates. These rows are decisions in my own commits.</p>
+<div class="table-wrap">
+<table>
+  <colgroup><col style="width:24%"><col style="width:24%"><col></colgroup>
+  <thead><tr><th scope="col">Decision</th><th scope="col">Rejected alternative</th><th scope="col">Reason</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Drop the rotating discount slot from search keys</th><td>Keep the slot so discounts flip on the minute</td><td>The slot expired every key together and caused the 2026-08-29 incident. A TTL of 120 s bounds staleness around a discount boundary.</td></tr>
+    <tr><th scope="row">A waiter that times out reads once and fails</th><td>Compute on timeout</td><td>Letting timed-out waiters recompute triggers a second stampede when the lock expires. A failed request can be retried cheaply.</td></tr>
+    <tr><th scope="row">Bump search after queued tag sync, and on price, option and tag saves</th><td>Rely on the TTL alone</td><td>Admins expect to see their save. Tests edit each kind of row and check search on the next call.</td></tr>
+    <tr><th scope="row">Brotli quality 5, asynchronous, in the storefront server</th><td>Default quality 11, or compression at the load balancer</td><td>About 3.2 ms against about 430 ms for the 537 KB page. The load balancer does not compress and the only CloudFront distribution serves media.</td></tr>
+    <tr><th scope="row">Keep page HTML uncached; remove ISR and SWR rules</th><td>Route-level caching of public pages</td><td>Prices depend on customer group, and with SWR on <code>/news</code> a reload on a shop went to <code>/landing</code> and then to <code>/</code>.</td></tr>
+    <tr><th scope="row">Reject unverified users in the middleware, tokens included</th><td>Revoke old tokens one by one</td><td>One check covers every token issued under the old rule and needs no revocation list.</td></tr>
+    <tr><th scope="row">Product import lock keyed by shop</th><td>Lock keyed by import id</td><td>Imports in one shop write the same option values and catalog index. The old test asserted per-import keys and I replaced it with one that asserts equal keys inside a shop, different keys across shops, and the import id as fallback when no shop is bound. Chunk-level only, as the code comment says.</td></tr>
+    <tr><th scope="row">One task-definition revision per deploy</th><td>Force a new deployment of the same definition</td><td>Each deploy points to a commit-tagged image, so a rollback returns to a known build instead of re-pulling a mutable tag.</td></tr>
+    <tr><th scope="row">Desired count 0 and ignored by Terraform</th><td>Terraform-managed counts</td><td>Autoscaling and operators are never reverted by an apply.</td></tr>
+    <tr><th scope="row">No NAT gateway, tasks in public subnets, data in private subnets</th><td>NAT in front of private tasks</td><td>Avoids the NAT hourly and data-processing fees. Database and cache have no internet route.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="verification"><span class="n">10</span>How it is verified</h2>
+<div class="cards">
+  <div class="card"><h3><span class="dot accent"></span>Tests I wrote</h3><p>About 118 new backend test methods and about 92 new storefront cases, counted from the added lines in my commits. I did not run the suites for this write-up.</p></div>
+  <div class="card"><h3><span class="dot ink"></span>CI gates</h3><p>Backend CI runs the code-style check and the parallel test run. Storefront CI runs the type check, the unit tests and a production build. Both must pass before the deploy branches move.</p></div>
+  <div class="card"><h3><span class="dot"></span>Regression tests I wrote</h3><p>Cache survives the minute boundary. Search reflects price, option, tag and collection changes. Tax queries run once per request and do not leak between shops. Import lock keys are per shop. Unverified users are refused on every route. Legacy login has 25 cases.</p></div>
+</div>
+
+<h2 id="role"><span class="n">11</span>My role</h2>
+<p>I contributed to both repositories from 2026-04-23 to 2026-12-01 and owned the infrastructure and delivery pipeline. The commit counts below come from <code>git log --all --no-merges --author</code> on my two git author names, with two stash artifacts removed.</p>
+<div class="table-wrap">
+<table>
+  <colgroup><col style="width:24%"><col></colgroup>
+  <thead><tr><th scope="col">Area</th><th scope="col">What I did</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Scope</th><td>77 non-merge commits in the backend (about 6% of 1,199 across all branches) and 60 in the storefront (about 15% of 412). I authored 135 of the 172 merge commits in the backend and 81 of 97 in the storefront, which were the release merges between the dev, develop and production branches.</td></tr>
+    <tr><th scope="row">Infrastructure</th><td>First Terraform for dev and production on 2026-05-11, then 32 of the 62 commits that touch the infra folder: sizing, autoscaling, load balancer logs, secrets wiring, container images and web-server config.</td></tr>
+    <tr><th scope="row">Delivery</th><td>12 of the 19 backend commits that touch the workflow folder, and the storefront deploy workflows. Task-definition-per-deploy, the build assertions and the concurrency rules are mine.</td></tr>
+    <tr><th scope="row">Backend</th><td>Search cache hardening, tenant-API sign-up and verification flow, product import locking and reindexing, order dashboard widgets, per-shop mail and PDF context, the cart line note and its cart row locking, the legacy member migration, and the provisioning command's admin-domain and database-host options.</td></tr>
+    <tr><th scope="row">Storefront</th><td>HTML compression, health route and access log, server-rendered hero, sign-up, verification and reset pages with Japanese, English and Vietnamese strings, legal pages, and early screens for cart, checkout and the account area.</td></tr>
+    <tr><th scope="row">Written by teammates</th><td>The tenant resolver, context binder and provisioner, the cache scheme I extended, cart pricing and the checkout fingerprint, the payment integration, the catalog and discount engine, and the load tests. My commits there are small or are tests around them.</td></tr>
+  </tbody>
+</table>
+</div>
+<h3>Attempts I reverted</h3>
+<ul>
+  <li>2026-05-27: route-level ISR and SWR rules added at 16:39 and removed at 22:37.</li>
+  <li>2026-06-15 and 06-16: a larger Valkey node for one day, then back to micro.</li>
+  <li>2026-06-15: autoscaling removed from all four services. 2026-09-15: re-enabled for the app service only.</li>
+  <li>2026-09-04: a storefront CI fix that switched the fetch mock to a Nuxt import mock and added a test that a transient refresh failure must not log the user out. I reverted it the same day, and neither commit message gives the reason.</li>
+  <li>2026-10-22: a build step that compiled PHP 8.4.27 from the upstream docker-library Dockerfile until the Docker Hub <code>php:8.4-fpm</code> image caught up, with a check that the built image reports 8.4.27. I added it and reverted it the same day, and the revert commit gives no reason.</li>
+</ul>
+
+<h2 id="limits"><span class="n">12</span>Limits and next steps</h2>
+
+<h3>Security and isolation</h3>
+<ul>
+  <li>Isolation depends on every path using the shop connection. The registry id is the identity and the checks above enforce it, but the database itself does not stop a bug from reading the wrong schema. By default every shop connects with the app's own database account. Per-shop database users would add a second line of defence.</li>
+  <li>The app task carries root database credentials. The platform admin creates shop databases at runtime, so the production app task definition includes them. A separate provisioning task would remove that from the web path.</li>
+  <li>An environment flag with no reader: I added <code>TENANCY_ALLOW_CENTRAL_FALLBACK=false</code> to the production task definition on 2026-06-09. The name already appears in a teammate's tenancy integration commits of 2026-04-09 and 04-14, so I took it from there. A search of <code>app/</code>, <code>config/</code> and <code>bootstrap/</code> finds nothing that reads it, so I cannot show it has any effect today.</li>
+  <li>Secrets are plain SSM strings. Every parameter in the production Terraform is type <code>String</code>, so none is encrypted with a KMS key. My infra note from 2026-05-14 gives the reason: access is limited by the task execution role scoped to the environment's parameter path and by VPC isolation, and KMS adds operational overhead. Moving to <code>SecureString</code> is the first change I would make.</li>
+  <li>CORS: <code>CORS_ALLOWED_ORIGINS</code> is set to <code>*</code> in the production task definition. The origin validator compares entries as exact strings and the framework CORS handler only covers the CSRF cookie path, so I read the <code>*</code> as matching no real origin, and I did not record whether I meant it as a deliberate choice. The rule that applies is the active-shop-domain check in the tenant CORS middleware. I have not tested this against a live request.</li>
+</ul>
+
+<h3>Reliability and operations</h3>
+<ul>
+  <li>Domain moves take up to 60 s. The host-to-shop cache holds an entry for that long. Deactivation is immediate and re-pointing a domain is not.</li>
+  <li>One Valkey node holds cache, locks and queue with failover off, and Aurora has one writer and no reader. The Terraform defines no CloudWatch alarms and no web application firewall.</li>
+  <li>Only the app service rolls back by itself. Because the pipeline does not wait for stability, a bad Horizon or storefront rollout is caught by a person, not by the workflow.</li>
+  <li>The load-test ceilings in section 1 were measured on 2026-07-08, before the cache hardening of late August and before app autoscaling on 2026-09-15. I have not rerun them.</li>
+  <li>Docs have drifted. The production architecture note still lists autoscaling at 2 to 6 tasks on 70% CPU and calls the missing load balancer logs a gap, while the Terraform now has autoscaling at 2 to 20 on 60% and the logs bucket.</li>
+</ul>
+
+<h3>Next steps</h3>
+<ul>
+  <li>Alarms on 5xx, task restarts and queue depth; a reader instance for Aurora; per-shop database users; a test that fails whenever new code touches the central connection on a shop request.</li>
+</ul>
+
+<footer>Multi-Tenant Commerce · technical proposal · © 2026 Huy Văn · CC BY 4.0</footer>
+</main>
+</body>
+</html>
