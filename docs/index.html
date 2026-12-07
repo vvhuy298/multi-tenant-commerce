@@ -96,22 +96,23 @@ footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--rule);
 <h1>Many shops on one deployment, one database each</h1>
 <p class="note" style="margin:0 0 14px"><b>Status:</b> Team project; production infrastructure is defined in Terraform. This page covers only my part; load-test numbers are baselines from before my cache work.</p>
 <p class="lede">A design for running independent online shops on a single Laravel and Nuxt deployment. Each request finds its shop from the hostname and switches to that shop's own database. Caches, queues and sessions are scoped by shop id so data and failures do not cross tenants. This page covers the design and the parts I built.</p>
+<p class="note" style="margin:0 0 14px"><b>My role:</b> My part: I owned the infrastructure and delivery pipeline and wrote the search-cache hardening, the sign-up and verification flow, the cart line note with its row locking, the legacy member migration and the storefront compression. The team's part: the tenant resolver, provisioner, cart pricing, checkout fingerprint, payment integration and load tests. The full breakdown is in <a href="#role">My role</a>.</p>
 
 <section class="stats" aria-label="Key figures">
-  <div class="stat"><div class="v accent">137</div><div class="k">Non-merge commits I authored, two repos</div></div>
-  <div class="stat"><div class="v">1 + N</div><div class="k">Databases: one registry, one per shop</div></div>
-  <div class="stat"><div class="v">3.2 ms</div><div class="k">Brotli per 537 KB page, was ≈ 430 ms at default level</div></div>
-  <div class="stat"><div class="v">11/s</div><div class="k">Catalog API HTTP plateau at 60 users, load test 2026-07-08, before my cache work</div></div>
-  <div class="stat"><div class="v">81</div><div class="k">Resources in the production Terraform</div></div>
+  <div class="stat"><div class="v accent">137</div><div class="k">Non-merge commits I authored, two repos · Not verified</div></div>
+  <div class="stat"><div class="v">1 + N</div><div class="k">Databases: one registry, one per shop · Design target</div></div>
+  <div class="stat"><div class="v">3.2 ms</div><div class="k">Brotli per 537 KB page, was ≈ 430 ms at default level · Measured — local</div></div>
+  <div class="stat"><div class="v">11/s</div><div class="k">Catalog API HTTP plateau at 60 users, load test 2026-07-08, before my cache work · Baseline</div></div>
+  <div class="stat"><div class="v">81</div><div class="k">Resources in the production Terraform · Not verified</div></div>
 </section>
 
-<h2 id="problem"><span class="n">01</span>The problem</h2>
+<h2 id="problem"><span class="n">01</span>The platform</h2>
 <p>The platform serves many shops from one deployment. A shop has its own storefront domain, its own admin domain, catalog, customers, orders and database. An operator adds a shop from a platform admin screen and it goes live without a deploy. The storefront is a Nuxt 4 server-rendered app. The backend is Laravel 12 with the Lunar commerce package, and per-shop databases come from the Stancl tenancy package. They run as separate services behind one load balancer.</p>
 <ul>
   <li><b>Identity comes from the hostname, and the storefront calls one shared API host.</b> The shop has to be recovered from the <code>Origin</code> header sent by the browser or by the storefront server. A wrong answer means one shop reading another shop's database.</li>
   <li><b>Long-lived processes cross shops.</b> A queue worker runs jobs for any shop one after another, and PHP keeps static state between calls inside a worker. Any connection or cache that is not reset leaks into the next job.</li>
   <li><b>Prices are computed by the backend and shown by the storefront.</b> Between the cart page and the payment call a discount can expire or a price can change. The customer must not be charged a total they did not see.</li>
-  <li><b>Capacity is small and was measured late.</b> A load test on the production stack on 2026-07-08, one task per service, put the catalog API at a plateau of about 11 HTTP/s with p95 near 7 s at 60 virtual users. The storefront gave about 6.7 HTTP/s at 60 users and started returning 502s. On the dev stack a profile of one uncached product-search request took 5.28 s, of which 3.28 s was price and discount evaluation for 385 variants across 5 products. Teammates wrote those test reports. These are baselines from before my cache hardening and before app autoscaling, and I have not rerun them.</li>
+  <li><b>Capacity is small and was measured late.</b> A load test on the production stack on 2026-07-08, one task per service, put the catalog API at a plateau of about 11 HTTP/s with p95 near 7 s at 60 virtual users (Baseline). The storefront gave about 6.7 HTTP/s at 60 users and started returning 502s (Baseline). On the dev stack a profile of one uncached product-search request took 5.28 s, of which 3.28 s was price and discount evaluation for 385 variants across 5 products (Baseline). Teammates wrote those test reports. These are baselines from before my cache hardening and before app autoscaling, and I have not rerun them.</li>
 </ul>
 
 <h2 id="goals"><span class="n">02</span>Design goals</h2>
@@ -284,7 +285,7 @@ footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--rule);
   <div class="card"><h3><span class="dot"></span>Workers</h3><p>Horizon supervisors run the default queue, payment jobs, payment status checks and exports. Each job payload carries the shop id, tenancy starts from it, and a listener ends tenancy after every job.</p></div>
 </div>
 
-<h2 id="tenant-resolution"><span class="n">04</span>Finding the shop</h2>
+<h2 id="tenant-resolution"><span class="n">04</span>How a request finds its shop</h2>
 <p class="sub">Every HTTP request goes through one middleware that either binds a shop or refuses. The checks run in this order and the first one that matches decides.</p>
 <figure>
 <p class="scroll-hint" aria-hidden="true">Scroll sideways to see the full diagram →</p>
@@ -426,11 +427,11 @@ if shop:
 <p>The scheme was written by teammates before I touched it. A cached response is stored under a key made from the shop's registry id, a scope name, an entity id, a version number and a hash of the request. Invalidating a scope means incrementing its version, so no key scan is needed. The default cache store is tagged per shop by the tenancy package, so a version bump made from the platform admin and a read made on a shop request would land in different stores. The cache therefore uses the untagged store and puts the shop id in the key. If the shop id cannot be resolved, the cache neither reads nor writes. Profile and address scopes are forced to a TTL of 0.</p>
 
 <h3>What the first measurement said</h3>
-<p>A stress test on the dev stack on 2026-05-27 recorded php-fpm at 91% CPU (699 of 768 units). Valkey was almost idle, at 0.7% engine CPU and 3.49% memory. Each SSR page triggered 2 to 5 API calls and none of the busy ones were cached.</p>
+<p>A stress test on the dev stack on 2026-05-27 recorded php-fpm at 91% CPU (699 of 768 units). Valkey was almost idle, at 0.7% engine CPU and 3.49% memory (Baseline). Each SSR page triggered 2 to 5 API calls and none of the busy ones were cached.</p>
 <div class="table-wrap">
 <table>
   <colgroup><col style="width:34%"><col style="width:33%"><col></colgroup>
-  <thead><tr><th scope="col">Endpoint</th><th scope="col" class="num">Average latency, uncached, dev</th><th scope="col" class="num">TTL as shipped</th></tr></thead>
+  <thead><tr><th scope="col">Endpoint</th><th scope="col" class="num">Average latency, uncached, dev (Baseline)</th><th scope="col" class="num">TTL as shipped</th></tr></thead>
   <tbody>
     <tr><th scope="row">Shop info (5 queries)</th><td class="num">0.801 s</td><td class="num">300 s</td></tr>
     <tr><th scope="row">Banners</th><td class="num">0.722 s</td><td class="num">300 s</td></tr>
@@ -571,12 +572,12 @@ on wait timeout:
 <p>The 55 s wait is kept under the web server's 60 s timeout, so a waiting request ends with an answer or a clean error and never a timeout from the web server. The lock lease is 90 s, which caps how long a holder that dies can block a key; I did not record why I chose 90 rather than another value.</p>
 
 <h3>Stale search results after admin edits, 2026-08-30</h3>
-<p>With a longer-lived cache the risk reverses, because an admin saves a change and the shop keeps showing the old one. On 2026-08-30 I went through what a product search response contains and found saves that did not bump the search version. Price rows, option and option-value rows and tags had no observer. Collection attach, variant option edits and bulk price edits arrive as events from the admin package, so I listened for those too. Tag sync runs as a queued job, which means a model observer fires before the pivot rows are written. The bump has to happen after that job finishes, so I added a listener on job completion for that one job class. Eight tests went in with the change, including one that edits a price and checks that search shows it on the next request.</p>
-<p>In the same commit I memoised the active tax zone and the tax rates per request, keyed by shop id, and pre-linked the variant, product and price relations that pricing otherwise lazy-loads for each variant. A query-log test asserts one query each for the zone, the rates and the rate amounts. A second test switches shops inside one process and expects the second shop to get its own rate, which is the cross-shop case from section 1 in miniature.</p>
+<p>With a longer-lived cache the risk reverses, because an admin saves a change and the shop keeps showing the old one. On 2026-08-30 I went through what a product search response contains and found saves that did not bump the search version. Price rows, option and option-value rows and tags had no observer. Collection attach, variant option edits and bulk price edits arrive as events from the admin package, so I listened for those too. Tag sync runs as a queued job, which means a model observer fires before the pivot rows are written. The bump has to happen after that job finishes, so I added a listener on job completion for that one job class. Eight tests went in with the change (Test count), including one that edits a price and checks that search shows it on the next request.</p>
+<p>In the same commit I memoised the active tax zone and the tax rates per request, keyed by shop id, and pre-linked the variant, product and price relations that pricing otherwise lazy-loads for each variant. A query-log test (Regression checks) asserts one query each for the zone, the rates and the rate amounts. A second test switches shops inside one process and expects the second shop to get its own rate, which is the cross-shop case from section 1 in miniature.</p>
 
 <h3>At the storefront</h3>
 <ul>
-  <li>HTML compression: on 2026-06-25 the production home page was about 537 KB of HTML and went out uncompressed. The production Terraform has one CloudFront distribution and it serves the media bucket, so storefront HTML goes from the load balancer to the Nuxt task, and a load balancer does not compress responses. That left the Nuxt server as the place to do it. I added a Nitro plugin that picks Brotli or gzip from <code>Accept-Encoding</code> and respects q-values, so <code>br;q=0, gzip;q=1</code> gets gzip. It only touches <code>text/html</code> bodies over 1,024 bytes that are not already encoded, merges <code>Vary</code> and sets <code>Content-Length</code>. Brotli runs at quality 5 and asynchronously. My benchmark note in the code puts it at about 3.2 ms for the 537 KB page, against about 430 ms at the library's default quality 11. Eighteen unit cases cover the negotiation and the guards. I recorded no compressed size, and the timings come from that note rather than a rerun.</li>
+  <li>HTML compression: on 2026-06-25 the production home page was about 537 KB of HTML and went out uncompressed. The production Terraform has one CloudFront distribution and it serves the media bucket, so storefront HTML goes from the load balancer to the Nuxt task, and a load balancer does not compress responses. That left the Nuxt server as the place to do it. I added a Nitro plugin that picks Brotli or gzip from <code>Accept-Encoding</code> and respects q-values, so <code>br;q=0, gzip;q=1</code> gets gzip. It only touches <code>text/html</code> bodies over 1,024 bytes that are not already encoded, merges <code>Vary</code> and sets <code>Content-Length</code>. Brotli runs at quality 5 and asynchronously. My benchmark note in the code puts it at about 3.2 ms for the 537 KB page, against about 430 ms at the library's default quality 11 (Measured — local). Eighteen unit cases (Test count) cover the negotiation and the guards. I recorded no compressed size, and the timings come from that note rather than a rerun.</li>
   <li>Server-rendered hero banner: the home page used to render its hero only after hydration. I moved the first banner to server markup with a high-priority preload, mount the carousel only after hydration and only when there is more than one banner, and made campaigns and news server-rendered. The catalog shelf stays client-rendered because prices depend on the signed-in customer's group and server markup would leak a guest price or a member price. I have no measured delta for this change.</li>
   <li>Removed ISR and SWR rules: on 2026-05-27 at 16:39 I added route-level ISR and SWR rules for the public pages and for <code>/products</code>. At 22:37 I removed them. The configuration today carries comments that give two reasons for leaving page HTML uncached. Home and product pages show customer-group prices, and the cached <code>/news</code> HTML and redirects sent a reload on a shop to <code>/landing</code> and then to <code>/</code>. The comment does not say which cache key was involved.</li>
 </ul>
@@ -612,7 +613,7 @@ on wait timeout:
         line = existing line with same (variant, meta) or new
         line.qty += qty; line.note = join_distinct(line.note, note, "\n---\n")
     commit</pre>
-<p>Nine new test methods went in with it, plus changes to existing mail, PDF and merge tests.</p>
+<p>Nine new test methods (Test count) went in with it, plus changes to existing mail, PDF and merge tests.</p>
 
 <h2 id="aws"><span class="n">07</span>Running it on AWS</h2>
 <p class="sub">Dev and production share one Terraform layout. I wrote the first version of both on 2026-05-11 and made 32 of the 62 commits that touch the infra folder.</p>
@@ -663,7 +664,7 @@ on wait timeout:
 </div>
 
 <h3>The cookie trap, 2026-08-26</h3>
-<p>Before that date a user got a session at registration. I made email verification mandatory: registration returns no tokens, login is refused until the address is verified, and the authentication middleware rejects unverified users on every route. That rejects tokens issued earlier without a revocation list. It also created a trap. Sessions from the old flow lived in an HttpOnly cookie, which page script cannot delete, and logout sat behind the same middleware, so those users would get a 403 on everything including logout. The 403 response now clears the cookie itself. Resend no longer needs a bearer token, since the person who needs it cannot log in. It returns the same answer whether or not the address exists. Sixteen tests went in with that commit and four more with the checkout gate on 2026-08-21.</p>
+<p>Before that date a user got a session at registration. I made email verification mandatory: registration returns no tokens, login is refused until the address is verified, and the authentication middleware rejects unverified users on every route. That rejects tokens issued earlier without a revocation list. It also created a trap. Sessions from the old flow lived in an HttpOnly cookie, which page script cannot delete, and logout sat behind the same middleware, so those users would get a 403 on everything including logout. The 403 response now clears the cookie itself. Resend no longer needs a bearer token, since the person who needs it cannot log in. It returns the same answer whether or not the address exists. Sixteen tests went in with that commit and four more with the checkout gate on 2026-08-21 (Test count).</p>
 
 <h3>Migrating members from an older store, 2026-11-25</h3>
 <p>One shop had members in an older PHP e-commerce platform and wanted them to keep their passwords and points. The change is switched on for that one shop id only. On a first login with no local account, the app checks the credentials against the legacy member table over a read-only connection and then creates the local user and customer inside a transaction on the shop's connection.</p>
@@ -679,9 +680,9 @@ on wait timeout:
         create the default address only if it passes length and postcode checks
     points are never copied; account reads them live and returns null if
     unlinked, locked or deleted</pre>
-<p>Any exception in that path is logged without personal data and surfaces as a normal 401, so a legacy database outage cannot lock out people who already have local accounts. A unique, nullable column holds the legacy member id. The storefront shows the points and a one-time welcome dialog on the first migrated login. I read points live from the legacy table instead of copying them, and the commit does not say why. The lookup takes at most two rows and refuses unless exactly one matches, so an ambiguous email never picks a row; I have no evidence that duplicates exist in that table. The limiter key holds a SHA-1 of the email rather than the address. Twenty-five backend tests and nine storefront cases cover it.</p>
+<p>Any exception in that path is logged without personal data and surfaces as a normal 401, so a legacy database outage cannot lock out people who already have local accounts. A unique, nullable column holds the legacy member id. The storefront shows the points and a one-time welcome dialog on the first migrated login. I read points live from the legacy table instead of copying them, and the commit does not say why. The lookup takes at most two rows and refuses unless exactly one matches, so an ambiguous email never picks a row; I have no evidence that duplicates exist in that table. The limiter key holds a SHA-1 of the email rather than the address. Twenty-five backend tests and nine storefront cases (Test count) cover it.</p>
 
-<h2 id="decisions"><span class="n">09</span>Key engineering decisions</h2>
+<h2 id="decisions"><span class="n">09</span>Decisions from the work</h2>
 <p class="sub">The database-per-shop model, the version-bump cache scheme and the checkout fingerprint came from teammates. These rows are decisions in my own commits.</p>
 <div class="table-wrap">
 <table>
@@ -691,7 +692,7 @@ on wait timeout:
     <tr><th scope="row">Drop the rotating discount slot from search keys</th><td>Keep the slot so discounts flip on the minute</td><td>The slot expired every key together and caused the 2026-08-29 incident. A TTL of 120 s bounds staleness around a discount boundary.</td></tr>
     <tr><th scope="row">A waiter that times out reads once and fails</th><td>Compute on timeout</td><td>Letting timed-out waiters recompute triggers a second stampede when the lock expires. A failed request can be retried cheaply.</td></tr>
     <tr><th scope="row">Bump search after queued tag sync, and on price, option and tag saves</th><td>Rely on the TTL alone</td><td>Admins expect to see their save. Tests edit each kind of row and check search on the next call.</td></tr>
-    <tr><th scope="row">Brotli quality 5, asynchronous, in the storefront server</th><td>Default quality 11, or compression at the load balancer</td><td>About 3.2 ms against about 430 ms for the 537 KB page. The load balancer does not compress and the only CloudFront distribution serves media.</td></tr>
+    <tr><th scope="row">Brotli quality 5, asynchronous, in the storefront server</th><td>Default quality 11, or compression at the load balancer</td><td>About 3.2 ms against about 430 ms for the 537 KB page (Measured — local). The load balancer does not compress and the only CloudFront distribution serves media.</td></tr>
     <tr><th scope="row">Keep page HTML uncached; remove ISR and SWR rules</th><td>Route-level caching of public pages</td><td>Prices depend on customer group, and with SWR on <code>/news</code> a reload on a shop went to <code>/landing</code> and then to <code>/</code>.</td></tr>
     <tr><th scope="row">Reject unverified users in the middleware, tokens included</th><td>Revoke old tokens one by one</td><td>One check covers every token issued under the old rule and needs no revocation list.</td></tr>
     <tr><th scope="row">Product import lock keyed by shop</th><td>Lock keyed by import id</td><td>Imports in one shop write the same option values and catalog index. The old test asserted per-import keys and I replaced it with one that asserts equal keys inside a shop, different keys across shops, and the import id as fallback when no shop is bound. Chunk-level only, as the code comment says.</td></tr>
@@ -702,11 +703,11 @@ on wait timeout:
 </table>
 </div>
 
-<h2 id="verification"><span class="n">10</span>How it is verified</h2>
+<h2 id="verification"><span class="n">10</span>Tests and CI</h2>
 <div class="cards">
-  <div class="card"><h3><span class="dot accent"></span>Tests I wrote</h3><p>About 118 new backend test methods and about 92 new storefront cases, counted from the added lines in my commits. I did not run the suites for this write-up.</p></div>
+  <div class="card"><h3><span class="dot accent"></span>Tests I wrote</h3><p>About 118 new backend test methods and about 92 new storefront cases (Test count), counted from the added lines in my commits. I did not run the suites for this write-up.</p></div>
   <div class="card"><h3><span class="dot ink"></span>CI gates</h3><p>Backend CI runs the code-style check and the parallel test run. Storefront CI runs the type check, the unit tests and a production build. Both must pass before the deploy branches move.</p></div>
-  <div class="card"><h3><span class="dot"></span>Regression tests I wrote</h3><p>Cache survives the minute boundary. Search reflects price, option, tag and collection changes. Tax queries run once per request and do not leak between shops. Import lock keys are per shop. Unverified users are refused on every route. Legacy login has 25 cases.</p></div>
+  <div class="card"><h3><span class="dot"></span>Regression tests I wrote</h3><p>Cache survives the minute boundary. Search reflects price, option, tag and collection changes. Tax queries run once per request and do not leak between shops. Import lock keys are per shop. Unverified users are refused on every route. Legacy login has 25 cases (Test count).</p></div>
 </div>
 
 <h2 id="role"><span class="n">11</span>My role</h2>
@@ -750,7 +751,7 @@ on wait timeout:
   <li>Domain moves take up to 60 s. The host-to-shop cache holds an entry for that long. Deactivation is immediate and re-pointing a domain is not.</li>
   <li>One Valkey node holds cache, locks and queue with failover off, and Aurora has one writer and no reader. The Terraform defines no CloudWatch alarms and no web application firewall.</li>
   <li>Only the app service rolls back by itself. Because the pipeline does not wait for stability, a bad Horizon or storefront rollout is caught by a person, not by the workflow.</li>
-  <li>The load-test ceilings in section 1 were measured on 2026-07-08, before the cache hardening of late August and before app autoscaling on 2026-09-15. I have not rerun them.</li>
+  <li>The load-test ceilings in section 1 (Baseline) were measured on 2026-07-08, before the cache hardening of late August and before app autoscaling on 2026-09-15. I have not rerun them.</li>
   <li>Docs have drifted. The production architecture note still lists autoscaling at 2 to 6 tasks on 70% CPU and calls the missing load balancer logs a gap, while the Terraform now has autoscaling at 2 to 20 on 60% and the logs bucket.</li>
 </ul>
 
