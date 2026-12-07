@@ -4,7 +4,7 @@
 
 **One Laravel and Nuxt deployment serving many independent online shops, each with its own database, found from the request hostname.**
 
-[Read the full technical proposal →](https://vvhuy298.github.io/multi-tenant-commerce/)
+[Read the engineering case study →](https://vvhuy298.github.io/multi-tenant-commerce/)
 
 ![Databases 1 plus N](https://img.shields.io/badge/databases-1%20%2B%20N-eb6c36?style=flat-square)
 ![Brotli 3.2 ms per 537 KB page](https://img.shields.io/badge/brotli-3.2%20ms%20%2F%20537%20KB-2d3142?style=flat-square)
@@ -13,6 +13,8 @@
 </div>
 
 ---
+
+**Status:** Team project; production infrastructure is defined in Terraform. This page covers only my part; load-test numbers are baselines from before my cache work.
 
 > This repository is the public write-up of a multi-tenant e-commerce platform that I contributed to, built by a team. It covers the design and the parts I wrote, with the commit evidence behind each claim. Source code, company and customer details are not published.
 
@@ -93,7 +95,7 @@ I contributed 77 non-merge commits to the backend and 60 to the storefront, from
 
 | Path | What |
 |---|---|
-| [`docs/index.html`](docs/index.html) | The full technical proposal, published with GitHub Pages |
+| [`docs/index.html`](docs/index.html) | The full engineering case study, published with GitHub Pages |
 | [`docs/diagrams/`](docs/diagrams) | Diagram images used above |
 
 ---

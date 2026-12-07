@@ -92,8 +92,9 @@ footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--rule);
 <body>
 <main class="wrap">
 
-<p class="eyebrow">Technical proposal · Multi-tenant e-commerce</p>
+<p class="eyebrow">Engineering case study · Multi-tenant e-commerce</p>
 <h1>Many shops on one deployment, one database each</h1>
+<p class="note" style="margin:0 0 14px"><b>Status:</b> Team project; production infrastructure is defined in Terraform. This page covers only my part; load-test numbers are baselines from before my cache work.</p>
 <p class="lede">A design for running independent online shops on a single Laravel and Nuxt deployment. Each request finds its shop from the hostname and switches to that shop's own database. Caches, queues and sessions are scoped by shop id so data and failures do not cross tenants. This page covers the design and the parts I built.</p>
 
 <section class="stats" aria-label="Key figures">
@@ -758,7 +759,7 @@ on wait timeout:
   <li>Alarms on 5xx, task restarts and queue depth; a reader instance for Aurora; per-shop database users; a test that fails whenever new code touches the central connection on a shop request.</li>
 </ul>
 
-<footer>Multi-Tenant Commerce · technical proposal · © 2026 Huy Văn · CC BY 4.0</footer>
+<footer>Multi-Tenant Commerce · engineering case study · © 2026 Huy Văn · CC BY 4.0</footer>
 </main>
 </body>
 </html>
